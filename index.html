@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Gifts — Трекер наград</title>
+  <style>
+    :root {
+      --bg: #0f1218;
+      --card: #181d27;
+      --accent: #4f8cff;
+      --text: #eef2f7;
+      --muted: #9aa5b8;
+      --border: #2a3242;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, button {
+      background: #10141c;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 15px;
+    }
+    button {
+      background: var(--accent);
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #262f40; }
+    .emoji-input { width: 72px; text-align: center; font-size: 24px; padding: 6px; }
+    .game-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .game-item:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🎁 Daily Gifts</h1>
+    <p class="muted">Бесплатно на GitHub Pages + синхронизация через Firebase Firestore.</p>
+
+    <div class="card" id="authCard">
+      <h2>Вход / Регистрация</h2>
+      <div class="row">
+        <input id="emailInput" type="email" placeholder="Email (например, игрок@mail.ru)" />
+        <input id="passInput" type="password" placeholder="Пароль (от 6 символов)" />
+        <button id="loginBtn">Войти</button>
+        <button id="registerBtn" class="secondary">Создать аккаунт</button>
+      </div>
+      <p class="muted" id="authStatus"></p>
+    </div>
+
+    <div class="card" id="appCard" style="display:none;">
+      <div class="row" style="justify-content: space-between;">
+        <div><strong id="userLabel"></strong></div>
+        <button id="logoutBtn" class="secondary">Выйти</button>
+      </div>
+
+      <hr style="border-color: var(--border); margin: 14px 0;" />
+
+      <h3>Добавить игру</h3>
+      <div class="row">
+        <input id="newGameEmoji" class="emoji-input" value="🎮" placeholder="😀" />
+        <input id="newGameName" type="text" placeholder="Название игры" style="flex:1; min-width:180px;" />
+        <button id="addGameBtn">+ Добавить</button>
+      </div>
+      <p class="muted">Нажми в поле эмодзи и выбери любой символ с клавиатуры телефона или через Win + . / Cmd + Ctrl + Space.</p>
+
+      <h3>Отметить подарок</h3>
+      <div class="row">
+        <select id="gameSelect"></select>
+        <select id="rewardType">
+          <option value="money">Деньги / Валюта</option>
+          <option value="items">Предметы / Вещи</option>
+          <option value="resources">Ресурсы</option>
+          <option value="xp">Опыт / Буст</option>
+          <option value="other">Другое</option>
+        </select>
+        <input id="rewardDesc" type="text" placeholder="Что выпало (например: 300 золота, скин)" style="flex:1; min-width:200px;" />
+        <button id="claimBtn">Забрал сегодня</button>
+      </div>
+
+      <h3>Игры (клик по эмодзи меняет иконку)</h3>
+      <div id="gamesList"></div>
+
+      <h3>История подарков</h3>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, updateDoc, arrayUnion
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDpo45Pm80IUduj_V_jtboFwOBEdjXUJPE",
+      authDomain: "daily-gifts-6fda5.firebaseapp.com",
+      projectId: "daily-gifts-6fda5",
+      storageBucket: "daily-gifts-6fda5.firebasestorage.app",
+      messagingSenderId: "859218419152",
+      appId: "1:859218419152:web:aa1cb2e1ab3bfeea5eadd5",
+      measurementId: "G-TDNFTJ0S64"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const segmenter = typeof Intl !== "undefined" && Intl.Segmenter
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : null;
+
+    function firstEmoji(raw) {
+      const clean = raw.trim();
+      if (!clean) return "🎮";
+      if (segmenter) {
+        const first = segmenter.segment(clean)[Symbol.iterator]().next().value;
+        return first ? first.segment : "🎮";
+      }
+      return [...clean][0] || "🎮";
+    }
+
+    const newGameEmoji = document.getElementById("newGameEmoji");
+    newGameEmoji.addEventListener("input", () => {
+      newGameEmoji.value = firstEmoji(newGameEmoji.value);
+    });
+
+    let currentUser = null;
+    let userData = { games: [], claims: [] };
+
+    const authCard = document.getElementById("authCard");
+    const appCard = document.getElementById("appCard");
+    const authStatus = document.getElementById("authStatus");
+
+    document.getElementById("loginBtn").onclick = async () => {
+      authStatus.textContent = "Входим...";
+      try {
+        await signInWithEmailAndPassword(auth, emailInput.value.trim(), passInput.value);
+      } catch (e) { authStatus.textContent = e.message; }
+    };
+
+    document.getElementById("registerBtn").onclick = async () => {
+      authStatus.textContent = "Создаём аккаунт...";
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, emailInput.value.trim(), passInput.value);
+        await setDoc(doc(db, "users", cred.user.uid), {
+          games: [{ id: "dst", name: "Don't Starve Together", emoji: "🔥" }],
+          claims: []
+        });
+      } catch (e) { authStatus.textContent = e.message; }
+    };
+
+    document.getElementById("logoutBtn").onclick = () => signOut(auth);
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (!user) {
+        authCard.style.display = "block";
+        appCard.style.display = "none";
+        return;
+      }
+      authCard.style.display = "none";
+      appCard.style.display = "block";
+      document.getElementById("userLabel").textContent = user.email;
+
+      const ref = doc(db, "users", user.uid);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        userData = {
+          games: [{ id: "dst", name: "Don't Starve Together", emoji: "🔥" }],
+          claims: []
+        };
+        await setDoc(ref, userData);
+      } else {
+        userData = snap.data();
+      }
+      render();
+    });
+
+    function render() {
+      const gamesList = document.getElementById("gamesList");
+      const gameSelect = document.getElementById("gameSelect");
+      gamesList.innerHTML = "";
+      gameSelect.innerHTML = "";
+
+      for (const g of userData.games || []) {
+        const opt = document.createElement("option");
+        opt.value = g.id;
+        opt.textContent = `${g.emoji} ${g.name}`;
+        gameSelect.appendChild(opt);
+
+        const row = document.createElement("div");
+        row.className = "game-item";
+        row.innerHTML = `<span><button class="secondary emoji-btn" title="Сменить эмодзи">${g.emoji}</button> <strong>${g.name}</strong></span>`;
+        row.querySelector(".emoji-btn").onclick = async () => {
+          const next = prompt("Введи новое эмодзи:", g.emoji);
+          if (!next) return;
+          g.emoji = firstEmoji(next);
+          await updateDoc(doc(db, "users", currentUser.uid), { games: userData.games });
+          render();
+        };
+        gamesList.appendChild(row);
+      }
+
+      const historyList = document.getElementById("historyList");
+      historyList.innerHTML = "";
+      const claims = [...(userData.claims || [])].reverse();
+      for (const c of claims) {
+        const div = document.createElement("div");
+        div.className = "game-item";
+        div.innerHTML = `<div><strong>${c.gameName}</strong> · <span class="muted">${c.type}</span><div>${c.desc || "Без описания"}</div></div><div class="muted">${c.date}</div>`;
+        historyList.appendChild(div);
+      }
+    }
+
+    document.getElementById("addGameBtn").onclick = async () => {
+      const name = document.getElementById("newGameName").value.trim();
+      if (!name || !currentUser) return;
+      const emoji = firstEmoji(newGameEmoji.value);
+      userData.games.push({ id: String(Date.now()), name, emoji });
+      await updateDoc(doc(db, "users", currentUser.uid), { games: userData.games });
+      document.getElementById("newGameName").value = "";
+      render();
+    };
+
+    document.getElementById("claimBtn").onclick = async () => {
+      if (!currentUser) return;
+      const gameId = document.getElementById("gameSelect").value;
+      const game = (userData.games || []).find((g) => g.id === gameId);
+      const claim = {
+        gameId,
+        gameName: game ? `${game.emoji} ${game.name}` : gameId,
+        type: document.getElementById("rewardType").value,
+        desc: document.getElementById("rewardDesc").value.trim(),
+        date: new Date().toISOString().slice(0, 10)
+      };
+      await updateDoc(doc(db, "users", currentUser.uid), { claims: arrayUnion(claim) });
+      userData.claims.push(claim);
+      document.getElementById("rewardDesc").value = "";
+      render();
+    };
+  </script>
+</body>
+</html>
