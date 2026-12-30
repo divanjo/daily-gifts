@@ -2,9 +2,6 @@ name: Daily Gift Reminder
 
 on:
   workflow_dispatch:
-  schedule:
-    # Каждый день в 11:50 UTC = 14:50 по Москве
-    - cron: "50 11 * * *"
 
 jobs:
   notify:
