@@ -193,6 +193,7 @@ onAuthStateChanged(auth, async (u) => {
   $("userLabel").textContent = u.email;
   $("appCard").hidden = false;
   render();
+  autoIcons();
 });
 
 async function persist(change) {
@@ -218,15 +219,23 @@ function render() {
     icon.title = "Сменить иконку";
     icon.ariaLabel = "Сменить иконку: " + g.name;
     icon.onclick = () => openIcons(g);
-    const btn = el("button", { textContent: got ? "Забрано" : "Забрать", className: got ? "done" : "primary", disabled: got });
-    btn.onclick = () => {
+    const btn = el("button", { textContent: got ? "Отменить" : "Забрать", className: got ? "done" : "primary" });
+    btn.onclick = async () => {
+      if (got) {
+        if (!confirm(`Отменить сегодняшнюю отметку «${g.name}»?`)) return;
+        btn.disabled = true;
+        const claims = data.claims.filter((c) => !(c.gameId === g.id && c.date === today));
+        if (await persist({ claims })) data.claims = claims;
+        render();
+        return;
+      }
       claimGame = g;
       $("claimTitle").textContent = g.name;
       $("rewardDesc").value = "";
       $("claimDialog").returnValue = "";
       $("claimDialog").showModal();
     };
-    return el("div", { className:"item" }, icon, el("strong", { className:"grow", textContent:g.name }), btn);
+    return el("div", { className:"item" }, icon, el("div", { className:"grow" }, el("strong", { textContent:g.name }), el("div", { className:"muted", textContent: got ? "Забрано сегодня" : "" })), btn);
   }));
   renderHistory();
 }
@@ -305,6 +314,23 @@ const sources = [
     .map((x) => ({ name:x.title, url:x.thumbnail?.source }))
 ];
 
+async function findIcons(name) {
+  const answers = await Promise.allSettled(sources.map((s) => s(encodeURIComponent(name))));
+  return answers.flatMap((a) => a.status === "fulfilled" ? a.value : []).filter((x) => x.url?.startsWith("https://"));
+}
+// Сам ставим иконку только при точном совпадении названия, чтобы не подставить чужую
+const norm = (s) => String(s).toLowerCase().replace(/\(.*?\)/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+async function autoIcons() {
+  const uid = user.uid;
+  for (const { id, name } of data.games.filter((g) => !g.icon)) {
+    const match = (await findIcons(name)).find((x) => norm(x.name) === norm(name));
+    if (user?.uid !== uid) return;
+    if (!match) continue;
+    const games = data.games.map((g) => g.id === id && !g.icon ? { ...g, icon:match.url } : g);
+    if (await persist({ games })) { data.games = games; render(); }
+  }
+}
+
 async function openIcons(game) {
   iconGame = game;
   const id = ++searchId;
@@ -312,9 +338,8 @@ async function openIcons(game) {
   $("iconStatus").textContent = "Ищу...";
   $("iconResults").replaceChildren();
   $("iconDialog").showModal();
-  const answers = await Promise.allSettled(sources.map((s) => s(encodeURIComponent(game.name))));
+  const found = await findIcons(game.name);
   if (id !== searchId) return;
-  const found = answers.flatMap((a) => a.status === "fulfilled" ? a.value : []).filter((x) => x.url?.startsWith("https://"));
   const notFound = `Я не нашёл иконку «${game.name}». Поставьте свою.`;
   let shown = found.length;
   $("iconStatus").textContent = shown ? "Выберите подходящую. Если все не те, загрузите свою." : notFound;
