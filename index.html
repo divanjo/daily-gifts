@@ -1,128 +1,114 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daily Gifts — Трекер наград</title>
-  <style>
-    :root {
-      --bg: #0f1218;
-      --card: #181d27;
-      --accent: #4f8cff;
-      --text: #eef2f7;
-      --muted: #9aa5b8;
-      --border: #2a3242;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 16px;
-    }
-    .wrap { max-width: 820px; margin: 0 auto; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 14px;
-    }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    input, select, button {
-      background: #10141c;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 15px;
-    }
-    button {
-      background: var(--accent);
-      border: none;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button.secondary { background: #262f40; }
-    .emoji-input { width: 72px; text-align: center; font-size: 24px; padding: 6px; }
-    .game-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .game-item:last-child { border-bottom: none; }
-    .muted { color: var(--muted); font-size: 13px; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Gifts — трекер наград</title>
+<script>
+  try {
+    var t = localStorage.getItem("dg-theme"), a = localStorage.getItem("dg-accent");
+    if (t) document.documentElement.dataset.theme = t;
+    if (/^#[0-9a-f]{6}$/i.test(a)) document.documentElement.style.setProperty("--accent", a);
+  } catch (e) {}
+</script>
+<style>
+  :root { --accent:#8b5cf6; --on-accent:#fff; --bg:#f6f6f8; --card:#fff; --text:#17171c; --muted:#6b6b76; --line:#e4e4ea; color-scheme:light; }
+  :root[data-theme="dark"] { --bg:#101014; --card:#18181e; --text:#f1f1f4; --muted:#9a9aa6; --line:#2a2a33; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .wrap { max-width:880px; margin:0 auto; padding:20px 16px 48px; }
+  header, .bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; }
+  h2 { font-size:13px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; margin:28px 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:4px 16px; }
+  input, select, button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; min-height:42px; padding:8px 14px; }
+  button { cursor:pointer; }
+  button:disabled { cursor:default; opacity:.6; }
+  .primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+  .link { border:0; background:none; color:var(--muted); padding:4px 8px; min-height:32px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .swatch { width:28px; height:28px; min-height:0; padding:0; border-radius:50%; }
+  input[type=color] { width:42px; padding:4px; }
+  .settings { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px; }
+  .item { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
+  .item:last-child { border-bottom:0; }
+  .grow { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .muted { color:var(--muted); font-size:13px; }
+  .icon { width:44px; height:44px; min-height:0; flex:none; border-radius:10px; padding:0; overflow:hidden; display:grid; place-items:center; background:var(--bg); font-weight:700; }
+  .icon img { width:100%; height:100%; object-fit:cover; }
+  .done { border-color:var(--accent); background:none; }
+  .form { display:grid; gap:10px; margin:12px 0; }
+  .add { display:flex; gap:8px; margin-top:10px; }
+  .add input { flex:1; min-width:0; }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; padding:8px 0 14px; text-align:center; }
+  .cal button { border:1px solid transparent; background:none; padding:0; }
+  .cal button.today { border-color:var(--line); }
+  .cal button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+  .cal button.has::after { content:""; display:block; width:5px; height:5px; margin:0 auto; border-radius:50%; background:var(--accent); }
+  .cal button[aria-pressed=true]::after { background:var(--on-accent); }
+  dialog { width:min(420px,calc(100% - 32px)); background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:16px; }
+  dialog::backdrop { background:rgba(0,0,0,.55); }
+  .results { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:8px; margin:12px 0; }
+  .results button { display:grid; justify-items:center; gap:6px; padding:8px; font-size:12px; line-height:1.3; }
+  .results img { width:64px; height:64px; object-fit:cover; border-radius:10px; }
+</style>
 </head>
 <body>
-  <div class="wrap">
-    <h1> Daily Gifts</h1>
-   
+<div class="wrap">
+  <header><h1>Daily Gifts</h1><button id="themeBtn"></button></header>
+  <div class="settings" id="swatches"><span class="muted">Цвет</span><input type="color" id="colorInput" aria-label="Свой цвет"></div>
 
-    <div class="card" id="authCard">
-      <h2>Вход / Регистрация</h2>
-      <div class="row">
-        <input id="emailInput" type="email" placeholder="Email (например, игрок@mail.ru)" />
-        <input id="passInput" type="password" placeholder="Пароль (от 6 символов)" />
-        <button id="loginBtn">Войти</button>
-        <button id="registerBtn" class="secondary">Создать аккаунт</button>
-      </div>
-      <p class="muted" id="authStatus"></p>
-    </div>
+  <section id="authCard" hidden>
+    <h2>Вход и регистрация</h2>
+    <form class="form" id="authForm">
+      <input id="emailInput" type="email" placeholder="Email" autocomplete="email" required>
+      <input id="passInput" type="password" placeholder="Пароль (от 6 символов)" autocomplete="current-password" minlength="6" required>
+      <button class="primary" id="loginBtn">Войти</button>
+      <button type="button" id="registerBtn">Создать аккаунт</button>
+    </form>
+  </section>
+  <p class="muted" id="status" role="status">Загрузка...</p>
 
-    <div class="card" id="appCard" style="display:none;">
-      <div class="row" style="justify-content: space-between;">
-        <div><strong id="userLabel"></strong></div>
-        <button id="logoutBtn" class="secondary">Выйти</button>
-      </div>
+  <main id="appCard" hidden>
+    <div class="bar"><span class="muted" id="userLabel"></span><button class="link" id="logoutBtn">Выйти</button></div>
+    <h2 id="todayTitle">Сегодня</h2>
+    <div class="card" id="gamesList"></div>
+    <form class="add" id="addForm"><input id="newGameName" placeholder="Название игры" maxlength="80" required><button class="primary">Добавить</button></form>
 
-      <hr style="border-color: var(--border); margin: 14px 0;" />
+    <h2>История</h2>
+    <div class="bar"><div><button id="calTab">Календарь</button> <button id="listTab">Список</button></div>
+      <div id="monthNav"><button id="prevBtn" aria-label="Предыдущий месяц">‹</button> <span id="monthLabel"></span> <button id="nextBtn" aria-label="Следующий месяц">›</button></div></div>
+    <div class="cal" id="calendar"></div>
+    <p class="muted" id="dayTitle"></p>
+    <div class="card" id="historyList"></div>
+  </main>
+</div>
 
-      <h3>Добавить игру</h3>
-      <div class="row">
-        <input id="newGameEmoji" class="emoji-input" value="🎮" placeholder="😀" />
-        <input id="newGameName" type="text" placeholder="Название игры" style="flex:1; min-width:180px;" />
-        <button id="addGameBtn">+ Добавить</button>
-      </div>
-      <p class="muted">Нажми в поле эмодзи и выбери любой символ с клавиатуры телефона или через Win + . / Cmd + Ctrl + Space.</p>
+<dialog id="claimDialog">
+  <form method="dialog" class="form">
+    <strong id="claimTitle"></strong>
+    <select id="rewardType"><option value="money">Деньги / валюта</option><option value="items">Предметы</option><option value="resources">Ресурсы</option><option value="xp">Опыт / буст</option><option value="other">Другое</option></select>
+    <input id="rewardDesc" placeholder="Что выпало (необязательно)" maxlength="200">
+    <button class="primary" value="ok">Забрал</button>
+    <button value="cancel" formnovalidate>Отмена</button>
+  </form>
+</dialog>
 
-      <h3>Отметить подарок</h3>
-      <div class="row">
-        <select id="gameSelect"></select>
-        <select id="rewardType">
-          <option value="money">Деньги / Валюта</option>
-          <option value="items">Предметы / Вещи</option>
-          <option value="resources">Ресурсы</option>
-          <option value="xp">Опыт / Буст</option>
-          <option value="other">Другое</option>
-        </select>
-        <input id="rewardDesc" type="text" placeholder="Что выпало (например: 300 золота, скин)" style="flex:1; min-width:200px;" />
-        <button id="claimBtn">Забрал сегодня</button>
-      </div>
+<dialog id="iconDialog">
+  <strong id="iconTitle"></strong>
+  <p class="muted" id="iconStatus"></p>
+  <div class="results" id="iconResults"></div>
+  <div class="form"><button id="uploadBtn">Загрузить свою</button><button id="iconClose">Закрыть</button></div>
+  <input type="file" id="fileInput" accept="image/*" hidden>
+</dialog>
 
-      <h3>Игры (клик по эмодзи меняет иконку)</h3>
-      <div id="gamesList"></div>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-      <h3>История подарков</h3>
-      <div id="historyList"></div>
-    </div>
-  </div>
-
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import {
-      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-      signOut, onAuthStateChanged
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import {
-      getFirestore, doc, getDoc, setDoc, updateDoc, arrayUnion
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-    const firebaseConfig = {
+const firebaseConfig = {
       apiKey: "AIzaSyDpo45Pm80IUduj_V_jtboFwOBEdjXUJPE",
       authDomain: "daily-gifts-6fda5.firebaseapp.com",
       projectId: "daily-gifts-6fda5",
@@ -132,143 +118,236 @@
       measurementId: "G-TDNFTJ0S64"
     };
 
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const TYPES = { money:"Деньги / валюта", items:"Предметы", resources:"Ресурсы", xp:"Опыт / буст", other:"Другое" };
+const newData = () => ({ games:[{ id:"dst", name:"Don't Starve Together" }], claims:[] });
 
-    const segmenter = typeof Intl !== "undefined" && Intl.Segmenter
-      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
-      : null;
+let user = null, data = { games:[], claims:[] };
+const pad = (n) => String(n).padStart(2, "0");
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+let view = "cal", month = new Date(), selected = iso(new Date()), claimGame = null, iconGame = null, searchId = 0;
 
-    function firstEmoji(raw) {
-      const clean = raw.trim();
-      if (!clean) return "🎮";
-      if (segmenter) {
-        const first = segmenter.segment(clean)[Symbol.iterator]().next().value;
-        return first ? first.segment : "🎮";
-      }
-      return [...clean][0] || "🎮";
+const save = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+// Старые записи хранят название вместе с эмодзи: убираем его при показе
+const clean = (s) => String(s || "").replace(/^[\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f\s]+/u, "");
+
+/* Тема и цвет */
+function setAccent(color) {
+  root.style.setProperty("--accent", color);
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i+2), 16));
+  root.style.setProperty("--on-accent", (r*299 + g*587 + b*114) / 1000 > 150 ? "#111" : "#fff");
+  $("colorInput").value = color;
+  save("dg-accent", color);
+}
+function setTheme(theme) {
+  root.dataset.theme = theme;
+  $("themeBtn").textContent = theme === "dark" ? "Светлая тема" : "Тёмная тема";
+  save("dg-theme", theme);
+}
+const startAccent = root.style.getPropertyValue("--accent").trim() || "#8b5cf6";
+for (const [color, name] of [["#8b5cf6","Фиолетовый"],["#3b82f6","Синий"],["#22c55e","Зелёный"],["#facc15","Жёлтый"],["#f97316","Оранжевый"],["#ec4899","Розовый"]]) {
+  const b = el("button", { className:"swatch", type:"button", title:name, ariaLabel:name, onclick:() => setAccent(color) });
+  b.style.background = color;
+  $("swatches").insertBefore(b, $("colorInput"));
+}
+setAccent(startAccent);
+setTheme(root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+$("colorInput").oninput = (e) => setAccent(e.target.value);
+$("themeBtn").onclick = () => setTheme(root.dataset.theme === "dark" ? "light" : "dark");
+
+/* Вход */
+async function authAction(fn) {
+  if (!$("authForm").reportValidity()) return;
+  $("status").textContent = "Подождите...";
+  try { await fn(auth, $("emailInput").value.trim(), $("passInput").value); }
+  catch (e) { $("status").textContent = "Не получилось: " + e.message; }
+}
+$("authForm").onsubmit = (e) => { e.preventDefault(); authAction(signInWithEmailAndPassword); };
+$("registerBtn").onclick = () => authAction(createUserWithEmailAndPassword);
+$("logoutBtn").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async (u) => {
+  user = u;
+  data = { games:[], claims:[] };
+  $("claimDialog").close(); $("iconDialog").close();
+  $("authCard").hidden = !!u;
+  $("appCard").hidden = true;
+  $("status").textContent = u ? "Загрузка..." : "";
+  if (!u) return;
+  try {
+    const ref = doc(db, "users", u.uid);
+    const snap = await getDoc(ref);
+    if (snap.exists()) data = { games:[], claims:[], ...snap.data() };
+    else { data = newData(); await setDoc(ref, data); }
+  } catch (e) { $("status").textContent = "Не удалось загрузить данные. Обновите страницу."; return; }
+  $("status").textContent = "";
+  $("userLabel").textContent = u.email;
+  $("appCard").hidden = false;
+  render();
+});
+
+async function persist(change) {
+  try { await updateDoc(doc(db, "users", user.uid), change); $("status").textContent = ""; return true; }
+  catch (e) { $("status").textContent = "Не сохранилось. Проверьте интернет и попробуйте ещё раз."; return false; }
+}
+
+/* Отрисовка */
+function iconNode(game, tag = "button") {
+  const node = el(tag, { className:"icon" });
+  const letter = () => node.replaceChildren((game.name.trim()[0] || "?").toUpperCase());
+  if (game.icon) node.append(el("img", { src:game.icon, alt:"", onerror:letter })); else letter();
+  return node;
+}
+
+function render() {
+  const today = iso(new Date());
+  const done = data.games.filter((g) => data.claims.some((c) => c.gameId === g.id && c.date === today)).length;
+  $("todayTitle").textContent = `Сегодня: забрано ${done} из ${data.games.length}`;
+  $("gamesList").replaceChildren(...data.games.map((g) => {
+    const got = data.claims.some((c) => c.gameId === g.id && c.date === today);
+    const icon = iconNode(g);
+    icon.title = "Сменить иконку";
+    icon.ariaLabel = "Сменить иконку: " + g.name;
+    icon.onclick = () => openIcons(g);
+    const btn = el("button", { textContent: got ? "Забрано" : "Забрать", className: got ? "done" : "primary", disabled: got });
+    btn.onclick = () => {
+      claimGame = g;
+      $("claimTitle").textContent = g.name;
+      $("rewardDesc").value = "";
+      $("claimDialog").returnValue = "";
+      $("claimDialog").showModal();
+    };
+    return el("div", { className:"item" }, icon, el("strong", { className:"grow", textContent:g.name }), btn);
+  }));
+  renderHistory();
+}
+
+function renderHistory() {
+  const isCal = view === "cal";
+  $("calendar").hidden = $("monthNav").hidden = $("dayTitle").hidden = !isCal;
+  $("calTab").className = isCal ? "primary" : "";
+  $("listTab").className = isCal ? "" : "primary";
+  if (isCal) {
+    const y = month.getFullYear(), m = month.getMonth();
+    $("monthLabel").textContent = month.toLocaleDateString("ru-RU", { month:"long", year:"numeric" });
+    const cells = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((d) => el("span", { className:"muted", textContent:d }));
+    for (let i = 0; i < (new Date(y, m, 1).getDay() + 6) % 7; i++) cells.push(el("span"));
+    for (let d = 1; d <= new Date(y, m+1, 0).getDate(); d++) {
+      const date = iso(new Date(y, m, d));
+      const b = el("button", { textContent:d, onclick:() => { selected = date; renderHistory(); } });
+      b.classList.toggle("has", data.claims.some((c) => c.date === date));
+      b.classList.toggle("today", date === iso(new Date()));
+      b.ariaPressed = date === selected;
+      cells.push(b);
     }
+    $("calendar").replaceChildren(...cells);
+    $("dayTitle").textContent = selected.split("-").reverse().join(".");
+  }
+  const claims = [...data.claims].reverse().filter((c) => !isCal || c.date === selected);
+  claims.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  $("historyList").replaceChildren(...claims.map((c) => {
+    const game = data.games.find((g) => g.id === c.gameId) || { name:clean(c.gameName) || "Игра" };
+    return el("div", { className:"item" }, iconNode(game, "span"),
+      el("div", { className:"grow" }, el("strong", { textContent:clean(c.gameName) }),
+        el("div", { className:"muted", textContent:[TYPES[c.type] || c.type, c.desc].filter(Boolean).join(": ") })),
+      el("span", { className:"muted", textContent: isCal ? "" : String(c.date).split("-").reverse().join(".") }));
+  }));
+  if (!claims.length) $("historyList").append(el("p", { className:"muted", textContent: isCal ? "В этот день наград нет" : "Наград пока нет" }));
+}
 
-    const newGameEmoji = document.getElementById("newGameEmoji");
-    newGameEmoji.addEventListener("input", () => {
-      newGameEmoji.value = firstEmoji(newGameEmoji.value);
-    });
+$("calTab").onclick = () => { view = "cal"; renderHistory(); };
+$("listTab").onclick = () => { view = "list"; renderHistory(); };
+$("prevBtn").onclick = () => { month = new Date(month.getFullYear(), month.getMonth()-1, 1); renderHistory(); };
+$("nextBtn").onclick = () => { month = new Date(month.getFullYear(), month.getMonth()+1, 1); renderHistory(); };
 
-    let currentUser = null;
-    let userData = { games: [], claims: [] };
+$("claimDialog").onclose = async () => {
+  if ($("claimDialog").returnValue !== "ok" || !user) return;
+  const claim = { gameId:claimGame.id, gameName:claimGame.name, type:$("rewardType").value, desc:$("rewardDesc").value.trim(), date:iso(new Date()) };
+  if (!await persist({ claims: arrayUnion(claim) })) return;
+  data.claims.push(claim);
+  selected = claim.date; month = new Date();
+  render();
+};
 
-    const authCard = document.getElementById("authCard");
-    const appCard = document.getElementById("appCard");
-    const authStatus = document.getElementById("authStatus");
+$("addForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("newGameName").value.trim();
+  if (!name || !user) return;
+  const game = { id:String(Date.now()), name };
+  if (!await persist({ games:[...data.games, game] })) return;
+  data.games.push(game);
+  $("newGameName").value = "";
+  render();
+  openIcons(game);
+};
 
-    document.getElementById("loginBtn").onclick = async () => {
-      authStatus.textContent = "Входим...";
-      try {
-        await signInWithEmailAndPassword(auth, emailInput.value.trim(), passInput.value);
-      } catch (e) { authStatus.textContent = e.message; }
-    };
+/* Поиск иконок */
+async function getJson(url) {
+  const res = await fetch(url, { signal:AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(res.status);
+  return res.json();
+}
+const sources = [
+  async (q) => (await getJson(`https://www.cheapshark.com/api/1.0/games?limit=4&title=${q}`))
+    .map((x) => ({ name:x.external, url:x.thumb })),
+  async (q) => (await getJson(`https://itunes.apple.com/search?entity=software&limit=4&country=ru&term=${q}`)).results
+    .map((x) => ({ name:x.trackName, url:x.artworkUrl100 })),
+  async (q) => Object.values((await getJson(`https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=3&prop=pageimages&piprop=thumbnail&pithumbsize=200&pilicense=any&gsrsearch=${q}%20video%20game`)).query?.pages || {})
+    .map((x) => ({ name:x.title, url:x.thumbnail?.source }))
+];
 
-    document.getElementById("registerBtn").onclick = async () => {
-      authStatus.textContent = "Создаём аккаунт...";
-      try {
-        const cred = await createUserWithEmailAndPassword(auth, emailInput.value.trim(), passInput.value);
-        await setDoc(doc(db, "users", cred.user.uid), {
-          games: [{ id: "dst", name: "Don't Starve Together", emoji: "🔥" }],
-          claims: []
-        });
-      } catch (e) { authStatus.textContent = e.message; }
-    };
+async function openIcons(game) {
+  iconGame = game;
+  const id = ++searchId;
+  $("iconTitle").textContent = "Иконка: " + game.name;
+  $("iconStatus").textContent = "Ищу...";
+  $("iconResults").replaceChildren();
+  $("iconDialog").showModal();
+  const answers = await Promise.allSettled(sources.map((s) => s(encodeURIComponent(game.name))));
+  if (id !== searchId) return;
+  const found = answers.flatMap((a) => a.status === "fulfilled" ? a.value : []).filter((x) => x.url?.startsWith("https://"));
+  const notFound = `Я не нашёл иконку «${game.name}». Поставьте свою.`;
+  let shown = found.length;
+  $("iconStatus").textContent = shown ? "Выберите подходящую. Если все не те, загрузите свою." : notFound;
+  $("iconResults").replaceChildren(...found.map((x) => {
+    const card = el("button", { type:"button", onclick:() => setIcon(x.url) });
+    card.append(el("img", { src:x.url, alt:"", onerror:() => { card.remove(); if (!--shown) $("iconStatus").textContent = notFound; } }), x.name);
+    return card;
+  }));
+}
 
-    document.getElementById("logoutBtn").onclick = () => signOut(auth);
-
-    onAuthStateChanged(auth, async (user) => {
-      currentUser = user;
-      if (!user) {
-        authCard.style.display = "block";
-        appCard.style.display = "none";
-        return;
-      }
-      authCard.style.display = "none";
-      appCard.style.display = "block";
-      document.getElementById("userLabel").textContent = user.email;
-
-      const ref = doc(db, "users", user.uid);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        userData = {
-          games: [{ id: "dst", name: "Don't Starve Together", emoji: "🔥" }],
-          claims: []
-        };
-        await setDoc(ref, userData);
-      } else {
-        userData = snap.data();
-      }
-      render();
-    });
-
-    function render() {
-      const gamesList = document.getElementById("gamesList");
-      const gameSelect = document.getElementById("gameSelect");
-      gamesList.innerHTML = "";
-      gameSelect.innerHTML = "";
-
-      for (const g of userData.games || []) {
-        const opt = document.createElement("option");
-        opt.value = g.id;
-        opt.textContent = `${g.emoji} ${g.name}`;
-        gameSelect.appendChild(opt);
-
-        const row = document.createElement("div");
-        row.className = "game-item";
-        row.innerHTML = `<span><button class="secondary emoji-btn" title="Сменить эмодзи">${g.emoji}</button> <strong>${g.name}</strong></span>`;
-        row.querySelector(".emoji-btn").onclick = async () => {
-          const next = prompt("Введи новое эмодзи:", g.emoji);
-          if (!next) return;
-          g.emoji = firstEmoji(next);
-          await updateDoc(doc(db, "users", currentUser.uid), { games: userData.games });
-          render();
-        };
-        gamesList.appendChild(row);
-      }
-
-      const historyList = document.getElementById("historyList");
-      historyList.innerHTML = "";
-      const claims = [...(userData.claims || [])].reverse();
-      for (const c of claims) {
-        const div = document.createElement("div");
-        div.className = "game-item";
-        div.innerHTML = `<div><strong>${c.gameName}</strong> · <span class="muted">${c.type}</span><div>${c.desc || "Без описания"}</div></div><div class="muted">${c.date}</div>`;
-        historyList.appendChild(div);
-      }
-    }
-
-    document.getElementById("addGameBtn").onclick = async () => {
-      const name = document.getElementById("newGameName").value.trim();
-      if (!name || !currentUser) return;
-      const emoji = firstEmoji(newGameEmoji.value);
-      userData.games.push({ id: String(Date.now()), name, emoji });
-      await updateDoc(doc(db, "users", currentUser.uid), { games: userData.games });
-      document.getElementById("newGameName").value = "";
-      render();
-    };
-
-    document.getElementById("claimBtn").onclick = async () => {
-      if (!currentUser) return;
-      const gameId = document.getElementById("gameSelect").value;
-      const game = (userData.games || []).find((g) => g.id === gameId);
-      const claim = {
-        gameId,
-        gameName: game ? `${game.emoji} ${game.name}` : gameId,
-        type: document.getElementById("rewardType").value,
-        desc: document.getElementById("rewardDesc").value.trim(),
-        date: new Date().toISOString().slice(0, 10)
-      };
-      await updateDoc(doc(db, "users", currentUser.uid), { claims: arrayUnion(claim) });
-      userData.claims.push(claim);
-      document.getElementById("rewardDesc").value = "";
-      render();
-    };
-  </script>
+async function setIcon(icon) {
+  const games = data.games.map((g) => g.id === iconGame.id ? { ...g, icon } : g);
+  if (!await persist({ games })) { $("iconStatus").textContent = "Не сохранилось, попробуйте ещё раз."; return; }
+  data.games = games;
+  $("iconDialog").close();
+  render();
+}
+$("iconClose").onclick = () => $("iconDialog").close();
+$("iconDialog").onclose = () => searchId++;
+$("uploadBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    // Уменьшаем картинку, чтобы она помещалась в базу
+    const img = await createImageBitmap(file);
+    const size = Math.min(img.width, img.height);
+    const canvas = el("canvas", { width:96, height:96 });
+    canvas.getContext("2d").drawImage(img, (img.width-size)/2, (img.height-size)/2, size, size, 0, 0, 96, 96);
+    await setIcon(canvas.toDataURL("image/png"));
+  } catch (err) { $("iconStatus").textContent = "Не удалось прочитать картинку. Выберите PNG или JPG."; }
+};
+</script>
 </body>
 </html>
