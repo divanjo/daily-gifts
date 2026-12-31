@@ -13,7 +13,8 @@ jobs:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       SITE_URL: https://divanjo.github.io/daily-gifts/
       FIREBASE_EMAIL: ${{ secrets.FIREBASE_EMAIL }}
-      FIREBASE_PASSWORD: ${{ secrets.FIREBASE_PASSWORD }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      TG_USERS: ${{ secrets.TG_USERS }}
       UTC_OFFSET_HOURS: "3"
     steps:
       - name: Checkout repository

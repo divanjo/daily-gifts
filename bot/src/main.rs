@@ -1,12 +1,14 @@
 use std::env;
 use std::error::Error;
-use std::process;
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::process::{self, Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const DEFAULT_SITE_URL: &str = "https://divanjo.github.io/daily-gifts/";
 const TELEGRAM_API: &str = "https://api.telegram.org";
-// Публичные параметры Firebase — те же, что в index.html.
-const FIREBASE_API_KEY: &str = "AIzaSyDpo45Pm80IUduj_V_jtboFwOBEdjXUJPE";
+// Проект Firebase — тот же, что в index.html.
 const FIREBASE_PROJECT: &str = "daily-gifts-6fda5";
 /// Часовой пояс по умолчанию (Москва). Сайт пишет даты по местному времени.
 const DEFAULT_UTC_OFFSET: i64 = 3;
@@ -102,32 +104,130 @@ fn parse_progress(document: &serde_json::Value, today: &str) -> Progress {
     }
 }
 
-/// Входит в аккаунт трекера и читает из Firestore список игр и отметок.
-fn fetch_progress(
-    client: &reqwest::blocking::Client,
-    email: &str,
-    password: &str,
-    today: &str,
-) -> Result<Progress, String> {
-    let network = |err: reqwest::Error| error_chain(&err.without_url());
+/// Кодирование base64url без дополнения (нужно для JWT).
+fn base64url(data: &[u8]) -> String {
+    const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in data.chunks(3) {
+        let mut n = 0u32;
+        for (i, byte) in chunk.iter().enumerate() {
+            n |= u32::from(*byte) << (16 - 8 * i);
+        }
+        for i in 0..=chunk.len() {
+            out.push(ABC[((n >> (18 - 6 * i)) & 63) as usize] as char);
+        }
+    }
+    out
+}
 
-    let url = format!(
-        "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={FIREBASE_API_KEY}"
+/// Подпись RSA-SHA256 через openssl (есть на раннерах GitHub).
+/// Ключ на время подписи пишется в файл, доступный только владельцу.
+fn sign_rs256(private_key: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    let path = env::temp_dir().join(format!("dg-key-{}.pem", process::id()));
+    let run = || -> std::io::Result<process::Output> {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?
+            .write_all(private_key.as_bytes())?;
+        let mut child = Command::new("openssl")
+            .args(["dgst", "-sha256", "-sign"])
+            .arg(&path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(data)?;
+        }
+        child.wait_with_output()
+    };
+    let result = run();
+    let _ = fs::remove_file(&path);
+    match result {
+        Ok(output) if output.status.success() => Ok(output.stdout),
+        Ok(_) => Err("openssl не смог подписать запрос, проверьте ключ".to_string()),
+        Err(err) => Err(format!("не удалось запустить openssl: {err}")),
+    }
+}
+
+fn network(err: reqwest::Error) -> String {
+    error_chain(&err.without_url())
+}
+
+/// Получает токен доступа по ключу сервисного аккаунта Firebase.
+fn access_token(
+    client: &reqwest::blocking::Client,
+    service_account: &str,
+    now: i64,
+) -> Result<String, String> {
+    let account: serde_json::Value = serde_json::from_str(service_account)
+        .map_err(|_| "FIREBASE_SERVICE_ACCOUNT — это не JSON".to_string())?;
+    let (Some(email), Some(key)) = (
+        account["client_email"].as_str(),
+        account["private_key"].as_str(),
+    ) else {
+        return Err("в ключе нет client_email или private_key".to_string());
+    };
+
+    let token_url = "https://oauth2.googleapis.com/token";
+    let header = serde_json::json!({ "alg": "RS256", "typ": "JWT" }).to_string();
+    let claims = serde_json::json!({
+        "iss": email,
+        "scope": "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit",
+        "aud": token_url,
+        "iat": now,
+        "exp": now + 3600
+    })
+    .to_string();
+    let unsigned = format!(
+        "{}.{}",
+        base64url(header.as_bytes()),
+        base64url(claims.as_bytes())
     );
+    let signature = sign_rs256(key, unsigned.as_bytes())?;
+    let jwt = format!("{unsigned}.{}", base64url(&signature));
+
     let response = client
-        .post(url.as_str())
-        .json(&serde_json::json!({
-            "email": email,
-            "password": password,
-            "returnSecureToken": true
-        }))
+        .post(token_url)
+        .form(&[
+            ("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"),
+            ("assertion", jwt.as_str()),
+        ])
         .send()
         .map_err(network)?;
     let status = response.status();
-    let auth: serde_json::Value = response.json().map_err(network)?;
-    let (Some(token), Some(uid)) = (auth["idToken"].as_str(), auth["localId"].as_str()) else {
-        let reason = auth["error"]["message"].as_str().unwrap_or("неизвестно");
-        return Err(format!("вход не удался: HTTP {status}, причина: {reason}"));
+    let body: serde_json::Value = response.json().map_err(network)?;
+    body["access_token"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| format!("Google не выдал токен: HTTP {status}"))
+}
+
+/// Находит аккаунт трекера по почте и читает его игры и отметки.
+fn fetch_progress(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    email: &str,
+    today: &str,
+) -> Result<Progress, String> {
+    let url = format!(
+        "https://identitytoolkit.googleapis.com/v1/projects/{FIREBASE_PROJECT}/accounts:lookup"
+    );
+    let response = client
+        .post(url.as_str())
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "email": [email] }))
+        .send()
+        .map_err(network)?;
+    let status = response.status();
+    let found: serde_json::Value = response.json().map_err(network)?;
+    if !status.is_success() {
+        return Err(format!("поиск аккаунта не удался: HTTP {status}"));
+    }
+    let Some(uid) = found["users"][0]["localId"].as_str() else {
+        return Err("на сайте нет аккаунта с такой почтой".to_string());
     };
 
     let url = format!(
@@ -144,6 +244,23 @@ fn fetch_progress(
     }
     let document: serde_json::Value = response.json().map_err(network)?;
     Ok(parse_progress(&document, today))
+}
+
+/// Разбирает секрет TG_USERS: по строке "почта айди" на человека.
+/// Возвращает список и число строк, которые разобрать не удалось.
+fn parse_users(text: &str) -> (Vec<(String, String)>, usize) {
+    let mut users = Vec::new();
+    let mut bad = 0;
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        match parts.as_slice() {
+            [email, chat_id] if email.contains('@') && chat_id.parse::<i64>().is_ok() => {
+                users.push((email.to_string(), chat_id.to_string()));
+            }
+            _ => bad += 1,
+        }
+    }
+    (users, bad)
 }
 
 /// Текст напоминания. None — всё забрано, писать не нужно.
@@ -289,16 +406,10 @@ fn main() {
 
     let mut had_error = false;
 
-    let telegram_ready = match (&tg_token, &tg_chat_id) {
-        (Some(_), Some(_)) => true,
-        _ => {
-            eprintln!(
-                "[CONFIG] Telegram пропущен: нужны обе переменные TG_BOT_TOKEN и TG_CHAT_ID."
-            );
-            had_error = true;
-            false
-        }
-    };
+    if tg_token.is_none() || tg_chat_id.is_none() {
+        eprintln!("[CONFIG] Telegram: нужны обе переменные TG_BOT_TOKEN и TG_CHAT_ID.");
+        had_error = true;
+    }
 
     if discord_webhook.is_none() {
         eprintln!("[CONFIG] Discord пропущен: нужна переменная DISCORD_WEBHOOK_URL.");
@@ -326,65 +437,80 @@ fn main() {
         .unwrap_or_default();
     let today = date_string(now, offset);
 
-    let email = read_env("FIREBASE_EMAIL");
-    let password = read_env("FIREBASE_PASSWORD");
-    let progress = match (&email, &password) {
-        (Some(email), Some(password)) => {
-            match fetch_progress(&client, email, password, &today) {
-                Ok(progress) => Some(progress),
-                Err(err) => {
-                    eprintln!("[Firebase] {err}");
-                    had_error = true;
-                    None
-                }
+    let token = match read_env("FIREBASE_SERVICE_ACCOUNT") {
+        Some(account) => match access_token(&client, &account, now) {
+            Ok(token) => Some(token),
+            Err(err) => {
+                eprintln!("[Firebase] {err}");
+                had_error = true;
+                None
             }
-        }
-        _ => {
-            eprintln!("[CONFIG] Нужны FIREBASE_EMAIL и FIREBASE_PASSWORD, отправляю общее напоминание.");
+        },
+        None => {
             had_error = true;
             None
         }
     };
 
-    let Some(message) = build_message(progress.as_ref(), &site_url) else {
-        println!("[DONE] За {today} всё забрано, уведомление не нужно.");
-        return;
-    };
+    // Владелец (TG_CHAT_ID и Discord) идёт первым, затем люди из TG_USERS.
+    // Почты и айди в лог не выводим: у публичного репозитория логи видны всем.
+    let mut people = vec![(read_env("FIREBASE_EMAIL"), tg_chat_id.clone(), true)];
+    if let Ok(text) = env::var("TG_USERS") {
+        let (users, bad) = parse_users(&text);
+        if bad > 0 {
+            eprintln!("[CONFIG] TG_USERS: не разобрано строк: {bad}. Формат: почта айди");
+            had_error = true;
+        }
+        for (email, chat_id) in users {
+            people.push((Some(email), Some(chat_id), false));
+        }
+    }
+
     let mut attempted = 0u32;
     let mut succeeded = 0u32;
 
-    if telegram_ready {
-        attempted += 1;
-        let token = tg_token.as_deref().unwrap_or_default();
-        let chat_id = tg_chat_id.as_deref().unwrap_or_default();
-        if send_telegram(&client, token, chat_id, &message) {
-            succeeded += 1;
-        } else {
-            had_error = true;
+    for (number, (email, chat_id, owner)) in people.iter().enumerate() {
+        let number = number + 1;
+        let progress = match (&token, email) {
+            (Some(token), Some(email)) => match fetch_progress(&client, token, email, &today) {
+                Ok(progress) => Some(progress),
+                Err(err) => {
+                    eprintln!("[Firebase] Человек №{number}: {err}");
+                    had_error = true;
+                    None
+                }
+            },
+            _ => None,
+        };
+        let Some(message) = build_message(progress.as_ref(), &site_url) else {
+            println!("[SKIP] Человек №{number}: за {today} всё забрано.");
+            continue;
+        };
+
+        if let (Some(bot), Some(chat_id)) = (tg_token.as_deref(), chat_id.as_deref()) {
+            attempted += 1;
+            if send_telegram(&client, bot, chat_id, &message) {
+                succeeded += 1;
+            } else {
+                had_error = true;
+            }
+        }
+
+        if *owner {
+            if let Some(webhook) = discord_webhook.as_deref() {
+                attempted += 1;
+                if send_discord(&client, webhook, &message) {
+                    succeeded += 1;
+                } else {
+                    had_error = true;
+                }
+            }
         }
     }
 
-    if let Some(webhook) = discord_webhook.as_deref() {
-        attempted += 1;
-        if send_discord(&client, webhook, &message) {
-            succeeded += 1;
-        } else {
-            had_error = true;
-        }
-    }
-
-    if attempted == 0 {
-        eprintln!(
-            "[ERROR] Ни один канал не настроен. Проверьте секреты TG_BOT_TOKEN, TG_CHAT_ID и DISCORD_WEBHOOK_URL в настройках репозитория."
-        );
-        process::exit(1);
-    }
-
-    println!("[DONE] Успешно отправлено каналов: {succeeded} из {attempted}.");
+    println!("[DONE] Успешно отправлено сообщений: {succeeded} из {attempted}.");
     if had_error {
-        eprintln!(
-            "[DONE] Есть ошибки: часть каналов не настроена или отправка не удалась. Подробности выше."
-        );
+        eprintln!("[DONE] Есть ошибки. Подробности выше.");
         process::exit(1);
     }
 }
@@ -410,6 +536,15 @@ mod tests {
             "games": { "arrayValue": { "values": games } },
             "claims": { "arrayValue": { "values": claims } }
         } })
+    }
+
+    #[test]
+    fn encoding_and_users() {
+        assert_eq!(base64url(b"f"), "Zg");
+        assert_eq!(base64url(b"fo"), "Zm8");
+        assert_eq!(base64url(b"foo"), "Zm9v");
+        let (users, bad) = parse_users("a@b.ru 123\n\n oops \nc@d.ru -5\n");
+        assert_eq!((users.len(), bad), (2, 1));
     }
 
     #[test]
